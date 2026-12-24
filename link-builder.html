@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <title>NFC Pay · Bağlantı Oluştur</title>
+  <link rel="stylesheet" href="/style.css">
+  <script src="/payment.js" defer></script>
+  <script src="/link-builder.js" defer></script>
+</head>
+<body>
+  <main class="main">
+    <div class="payment-card builder-card">
+      <div class="details">
+        <span class="eyebrow">NFC PAY</span>
+        <h1>Bağlantı oluştur</h1>
+        <p class="builder-help">Türkçe karakterleri koruyarak NFC etiketine yazılacak adresi hazırlayın.</p>
+        <form id="builder">
+          <label for="full-name">Ad soyad</label>
+          <input id="full-name" placeholder="İsmail Işık" required maxlength="80" autocomplete="off">
+          <label for="input-iban">IBAN</label>
+          <input id="input-iban" placeholder="TR33 0006 1005 1978 6457 8413 26" required autocomplete="off" spellcheck="false">
+          <label for="origin">Ödeme alan adı</label>
+          <input id="origin" type="url" value="https://pay.ornek.com" required>
+          <button id="copy" type="submit">Bağlantı oluştur</button>
+        </form>
+        <p id="builder-status" class="status" role="status" aria-live="polite"></p>
+        <section id="result" hidden>
+          <label for="generated">NFC bağlantısı</label>
+          <textarea id="generated" rows="3" readonly></textarea>
+          <button id="copy-link" type="button" class="name-copy">Bağlantıyı kopyala</button>
+          <a id="open-link" target="_blank" rel="noopener noreferrer">Ödeme sayfasını aç</a>
+        </section>
+      </div>
+    </div>
+  </main>
+</body>
+</html>
