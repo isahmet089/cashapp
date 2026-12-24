@@ -75,9 +75,9 @@ Ardından `http://localhost:8080/ahmet-yilmaz/TR330006100519786457841326` adresi
 
 Linux VDS üzerinde Git, Docker Engine ve Docker Compose v2 kurulu olmalıdır. Dağıtım kullanıcısının proje dizinine ve Docker’a erişimi gerekir. Docker erişimi yüksek yetki sağlar, bu hesabı sınırlı ve güvenli tutun.
 
-1. Depoyu `/opt/cashapp` dizinine klonlayın ve `main` dalında olduğunuzu doğrulayın. Özel depoda VDS’ye yalnızca okuma yetkili bir Git deploy key tanımlayın. Dağıtım kullanıcısı bu anahtarla `git pull` yapabilmelidir.
+1. Depoyu dağıtım kullanıcısının `~/cashapp` dizinine klonlayın ve `main` dalında olduğunuzu doğrulayın. Özel depoda VDS’ye yalnızca okuma yetkili bir Git deploy key tanımlayın. Dağıtım kullanıcısı bu anahtarla `git pull` yapabilmelidir.
 2. Cloudflare Zero Trust’ta bir remotely-managed Tunnel oluşturun. Public hostname olarak ödeme alan adını seçin ve servisi `http://web:8080` olarak tanımlayın.
-3. Tunnel token’ını VDS’deki `/opt/cashapp/.env` dosyasına yazın. `.env.example` dosyasını örnek alın. Dosyada `COMPOSE_PROFILES=tunnel` ve `TUNNEL_TOKEN=...` bulunmalıdır. Dosya Git’e eklenmez. Dosya izinlerini `chmod 600 .env` ile sınırlandırın.
+3. Tunnel token’ını VDS’deki `~/cashapp/.env` dosyasına yazın. `.env.example` dosyasını örnek alın. Dosyada `COMPOSE_PROFILES=tunnel` ve `TUNNEL_TOKEN=...` bulunmalıdır. Dosya Git’e eklenmez. Dosya izinlerini `chmod 600 .env` ile sınırlandırın.
 4. `docker compose up -d --build --wait` komutunu çalıştırın. Tunnel dışarıya bağlantı kurar. Web servisi için internete gelen port açılmaz.
 5. HTTPS alan adında örnek URL’yi açıp gerçek bir telefonla kopyalamayı kontrol edin.
 
@@ -89,12 +89,19 @@ GitHub deposunun **Settings → Secrets and variables → Actions** bölümüne 
 
 | Secret | Değer |
 | --- | --- |
-| `SSH_HOST` | SSH sunucusunun erişilebilir alan adı veya IPv4 adresi |
-| `SSH_USER` | VDS dağıtım kullanıcısı |
-| `SSH_PRIVATE_KEY` | VDS kullanıcısına giriş için ayrılmış özel anahtar |
+| `VDS_HOST` | SSH sunucusunun erişilebilir alan adı veya IPv4 adresi |
+| `VDS_USER` | VDS dağıtım kullanıcısı |
+| `VDS_PASSWORD` | Bu kullanıcının SSH giriş parolası |
 | `SSH_KNOWN_HOSTS` | SSH sunucusunun güvenilir kanaldan doğrulanmış `known_hosts` satırı |
 
-SSH sunucu anahtarını VDS konsolundan doğrulayın. `SSH_PRIVATE_KEY` için kullanılan açık anahtarı VDS kullanıcısının `authorized_keys` dosyasına ekleyin. Bu anahtar GitHub deposunu okumak için kullanılan VDS anahtarından ayrıdır.
+`SSH_HOST` ve `SSH_USER` zaten tanımlıysa yeniden adlandırmanız gerekmez. Workflow bunları da kabul eder. VDS’de SSH parola girişi etkin olmalıdır. Sunucu kimliğini doğrulamak için `SSH_KNOWN_HOSTS` zorunludur. VDS’nin güvenilir konsolunda, `SUNUCU_IP` yerine `VDS_HOST` değerini yazarak satırı alın.
+
+```sh
+printf '%s ' 'SUNUCU_IP'
+cat /etc/ssh/ssh_host_ed25519_key.pub
+```
+
+Varsayılan dağıtım dizini SSH kullanıcısının `~/cashapp` dizinidir. Farklıysa GitHub Actions repository variable olarak `VDS_PROJECT_DIR` tanımlayıp mutlak yolu (örneğin `/opt/cashapp`) girin. Parolayı Git’e veya loglara yazmayın.
 
 ### Gelen SSH portu açmadan dağıtım
 
@@ -107,7 +114,7 @@ SSH hostname’i için Cloudflare Access self-hosted uygulaması oluşturun. Yal
 | `CF_ACCESS_CLIENT_ID` | Access service token Client ID |
 | `CF_ACCESS_CLIENT_SECRET` | Access service token Client Secret |
 
-Bu iki secret tanımlanınca workflow SSH bağlantısını cloudflared üzerinden geçirir. `SSH_HOST` değerini SSH hostname olarak, `SSH_KNOWN_HOSTS` satırını da aynı hostname için ayarlayın. Alternatif olarak GitHub runner’ın erişebildiği mevcut özel ağ SSH bağlantısı kullanılabilir. Her iki durumda da SSH host key doğrulaması zorunludur.
+Bu iki secret tanımlanınca workflow SSH bağlantısını cloudflared üzerinden geçirir. `VDS_HOST` değerini SSH hostname olarak, `SSH_KNOWN_HOSTS` satırını da aynı hostname için ayarlayın. Alternatif olarak GitHub runner’ın erişebildiği mevcut özel ağ SSH bağlantısı kullanılabilir. Her iki durumda da SSH host key doğrulaması zorunludur.
 
 ## Dosyalar
 

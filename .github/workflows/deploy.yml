@@ -15,38 +15,48 @@ jobs:
   deploy:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
       - name: JavaScript testleri
         run: node --test
       - name: SSH ile dağıt
         env:
-          SSH_HOST: ${{ secrets.SSH_HOST }}
-          SSH_USER: ${{ secrets.SSH_USER }}
-          SSH_PRIVATE_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
+          SSH_HOST: ${{ secrets.VDS_HOST || secrets.SSH_HOST }}
+          SSH_USER: ${{ secrets.VDS_USER || secrets.SSH_USER }}
+          SSH_PASSWORD: ${{ secrets.VDS_PASSWORD }}
           SSH_KNOWN_HOSTS: ${{ secrets.SSH_KNOWN_HOSTS }}
+          VDS_PROJECT_DIR: ${{ vars.VDS_PROJECT_DIR }}
           TUNNEL_SERVICE_TOKEN_ID: ${{ secrets.CF_ACCESS_CLIENT_ID }}
           TUNNEL_SERVICE_TOKEN_SECRET: ${{ secrets.CF_ACCESS_CLIENT_SECRET }}
         shell: bash
         run: |
           set -euo pipefail
-          [[ "$SSH_HOST" =~ ^[a-zA-Z0-9][a-zA-Z0-9.-]*$ ]]
-          [[ "$SSH_USER" =~ ^[a-zA-Z_][a-zA-Z0-9_-]*$ ]]
-          [[ -n "$SSH_PRIVATE_KEY" && -n "$SSH_KNOWN_HOSTS" ]]
+          fail() { echo "::error::$1"; exit 1; }
+          [[ -n "$SSH_HOST" ]] || fail "SSH_HOST secret eksik."
+          [[ -n "$SSH_USER" ]] || fail "SSH_USER secret eksik."
+          [[ -n "$SSH_PASSWORD" ]] || fail "VDS_PASSWORD secret eksik."
+          [[ -n "$SSH_KNOWN_HOSTS" ]] || fail "SSH_KNOWN_HOSTS secret eksik. README içindeki SSH kurulumuna bakın."
+          [[ "$SSH_HOST" =~ ^[a-zA-Z0-9][a-zA-Z0-9.-]*$ ]] || fail "SSH_HOST biçimi geçersiz."
+          [[ "$SSH_USER" =~ ^[a-zA-Z_][a-zA-Z0-9_-]*$ ]] || fail "SSH_USER biçimi geçersiz."
+          [[ -z "$VDS_PROJECT_DIR" || "$VDS_PROJECT_DIR" =~ ^/[a-zA-Z0-9._/-]+$ ]] || fail "VDS_PROJECT_DIR mutlak bir Linux yolu olmalı."
           umask 077
           mkdir -p "$HOME/.ssh"
-          printf '%s\n' "$SSH_PRIVATE_KEY" > "$HOME/.ssh/deploy_key"
+          askpass="$(mktemp "$RUNNER_TEMP/ssh-askpass.XXXXXX")"
+          trap 'rm -f "$askpass"' EXIT
+          printf '%s\n' '#!/bin/sh' 'printf "%s\n" "$SSH_PASSWORD"' > "$askpass"
+          chmod 700 "$askpass"
+          export SSH_ASKPASS="$askpass" SSH_ASKPASS_REQUIRE=force
           printf '%s\n' "$SSH_KNOWN_HOSTS" > "$HOME/.ssh/known_hosts"
-          trap 'rm -f "$HOME/.ssh/deploy_key"' EXIT
-          options=(-i "$HOME/.ssh/deploy_key" -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=yes -o "UserKnownHostsFile=$HOME/.ssh/known_hosts")
+          options=(-o BatchMode=no -o PubkeyAuthentication=no -o PreferredAuthentications=password -o NumberOfPasswordPrompts=1 -o StrictHostKeyChecking=yes -o "UserKnownHostsFile=$HOME/.ssh/known_hosts")
           if [[ -n "$TUNNEL_SERVICE_TOKEN_ID" || -n "$TUNNEL_SERVICE_TOKEN_SECRET" ]]; then
-            [[ -n "$TUNNEL_SERVICE_TOKEN_ID" && -n "$TUNNEL_SERVICE_TOKEN_SECRET" ]]
+            [[ -n "$TUNNEL_SERVICE_TOKEN_ID" && -n "$TUNNEL_SERVICE_TOKEN_SECRET" ]] || fail "Cloudflare SSH için iki Access secret da gerekli."
             options+=(-o 'ProxyCommand=docker run --rm -i -e TUNNEL_SERVICE_TOKEN_ID -e TUNNEL_SERVICE_TOKEN_SECRET cloudflare/cloudflared:latest access ssh --hostname %h')
           fi
-          ssh "${options[@]}" -l "$SSH_USER" -- "$SSH_HOST" 'bash -se' <<'REMOTE'
+          ssh "${options[@]}" -l "$SSH_USER" -- "$SSH_HOST" "bash -se -- '$VDS_PROJECT_DIR'" <<'REMOTE'
           set -euo pipefail
-          cd /opt/cashapp
-          [[ "$(git branch --show-current)" == main ]]
-          [[ -z "$(git status --porcelain)" ]]
+          project_dir="${1:-$HOME/cashapp}"
+          cd "$project_dir" || { echo "Proje dizini bulunamadı: $project_dir"; exit 1; }
+          [[ "$(git branch --show-current)" == main ]] || { echo "VDS projesi main dalında değil."; exit 1; }
+          [[ -z "$(git status --porcelain)" ]] || { echo "VDS çalışma dizininde kaydedilmemiş değişiklikler var."; exit 1; }
           git pull --ff-only origin main
           docker compose up -d --build --wait
           REMOTE
