@@ -2,7 +2,7 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const vm = require("node:vm");
 const fs = require("node:fs");
-const { parsePaymentPath } = require("./payment.js");
+const { parsePaymentPath, getBankName } = require("./payment.js");
 
 const iban = "TR330006100519786457841326";
 test("valid Turkish IBAN and display formatting", () => {
@@ -24,7 +24,7 @@ test("invalid or unsafe paths are rejected", () => {
 });
 
 function createPage(pathname, writeText) {
-  const elements = Object.fromEntries(["payment", "status", "recipient", "iban", "copy", "error", "copy-name", "name-status"].map(
+  const elements = Object.fromEntries(["payment", "status", "recipient", "iban", "copy", "error", "copy-name", "name-status", "card-title", "bank-name", "bank-warning", "copy-iban-action", "copy-name-action"].map(
     id => [id, { hidden: true, textContent: "", addEventListener(type, callback) { this[type] = callback; } }]
   ));
   const selection = { removeAllRanges() {}, addRange() {} };
@@ -48,6 +48,30 @@ test("copy writes the unformatted IBAN and reports success", async () => {
   await page.copy.click();
   assert.equal(copied, iban);
   assert.equal(page.status.textContent, "Kopyalandı");
+});
+
+test("bank suffix displays the requested bank with a warning for a different IBAN code", () => {
+  const page = createPage("/ahmet-yilmaz/" + iban + "/ziraat", async () => {});
+  assert.equal(page["bank-name"].textContent, "Ziraat Bankası");
+  assert.equal(page["bank-warning"].hidden, false);
+  assert.match(page["bank-warning"].textContent, /eşleşmiyor/);
+  assert.equal(parsePaymentPath("/ahmet/" + iban + "/unknown"), null);
+  assert.equal(parsePaymentPath("/ahmet/" + iban + "/%3Cscript%3E"), null);
+});
+
+test("bank names use the IBAN bank code and unknown codes remain visible", () => {
+  assert.equal(getBankName("TR000001000000000000000000"), "Ziraat Bankası");
+  assert.equal(getBankName("TR330006100519786457841326"), "Banka kodu: 00061");
+  assert.equal(getBankName("invalid"), "Banka adı bulunamadı");
+});
+
+test("visible copy actions copy the same values as the fields", async () => {
+  const copied = [];
+  const page = createPage("/ahmet-yılmaz/" + iban, async value => { copied.push(value); });
+  await page["copy-iban-action"].click();
+  await page["copy-name-action"].click();
+  assert.deepEqual(copied, [iban, "Ahmet Yılmaz"]);
+  assert.equal(page["card-title"].textContent, "Ahmet Yılmaz");
 });
 
 test("clipboard rejection and invalid URL have safe fallbacks", async () => {
